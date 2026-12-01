@@ -4,7 +4,6 @@ import sys
 import shutil
 import platform
 import tarfile
-import subprocess
 
 file_dir = os.path.dirname(os.path.realpath(__file__))
 g_root = os.path.realpath(os.path.join(file_dir, "..", "..", "..", "..", ".."))
@@ -23,9 +22,16 @@ current_path = os.getcwd()
 cwd_path = os.path.split(os.path.realpath(__file__))[0]
 os.chdir(cwd_path)
 if "windows" in platform.platform().lower():
-    sign_tool = os.path.join(g_root, "tools", "bin", "sign_tool", "sign_tool_pltuni.exe")
+    sign_tool = [os.path.join(g_root, "tools", "bin", "sign_tool", "sign_tool_pltuni.exe")]
+elif sys.platform == "darwin":
+    sign_tool = [sys.executable, os.path.join(g_root, "tools", "bin", "sign_tool", "sign_tool_native.py")]
 else:
-    sign_tool = os.path.join(g_root, "tools", "bin", "sign_tool", "sign_tool_pltuni")
+    sign_tool = [os.path.join(g_root, "tools", "bin", "sign_tool", "sign_tool_pltuni")]
+
+def run_sign(command, **kwargs):
+    # A native signer failure must stop before a stale image can enter the package.
+    return subprocess.run(command, check=(sys.platform == "darwin"), **kwargs)
+
 
 sdk_output_root = os.path.join(g_root, "output")
 out_put_ws53_path = os.path.join(output_root, "ws53")
@@ -105,7 +111,7 @@ def sign_app(file_path, type, cfg_name):
     if os.path.isfile(file_path):
         print("sign name: ", file_path)
         dd64c(file_path)
-        ret = subprocess.run([sign_tool, type, sign_config_path(cfg_name)])
+        ret = run_sign([*sign_tool, type, sign_config_path(cfg_name)])
         if ret.returncode == 0:
             print(file_path, " generated successfully!!!")
         else:
@@ -166,8 +172,8 @@ if os.path.isfile("params.bin"):
     print("params.bin generate successfully!!!")
 
     # generate params_sign.bin
-    param_bin_ecc_cmd = [sign_tool, "0", sign_config_path("param_bin_ecc.cfg")]
-    ret = subprocess.run(param_bin_ecc_cmd, cwd=cwd_path, stdout=subprocess.DEVNULL)
+    param_bin_ecc_cmd = [*sign_tool, "0", sign_config_path("param_bin_ecc.cfg")]
+    ret = run_sign(param_bin_ecc_cmd, cwd=cwd_path, stdout=subprocess.DEVNULL)
 
     if ret.returncode == 0:
         print("params_sign.bin generate successfully!!!")
@@ -175,8 +181,8 @@ if os.path.isfile("params.bin"):
         print("params_sign.bin generate failed!!!")
 
     # generate root public key
-    root_pubk_cmd = [sign_tool, "1", sign_config_path("root_pubk.cfg")]
-    ret = subprocess.run(root_pubk_cmd, cwd=cwd_path, stdout=subprocess.DEVNULL)
+    root_pubk_cmd = [*sign_tool, "1", sign_config_path("root_pubk.cfg")]
+    ret = run_sign(root_pubk_cmd, cwd=cwd_path, stdout=subprocess.DEVNULL)
 
     if ret.returncode == 0:
         print("root_pubk.bin generate successfully!!!")
@@ -197,7 +203,7 @@ if not os.path.isdir(boot_bin) and os.path.isdir(inter_dir):
 # sign ssb
 if os.path.isfile(os.path.join(out_put, "ws53-ssb/ssb.bin")):
     dd64c(os.path.join(out_put, "ws53-ssb/ssb.bin"))
-    ret1 = subprocess.run([sign_tool, "0", sign_config_path("ssb_ws53_ecc.cfg")], stdout=subprocess.DEVNULL)
+    ret1 = run_sign([*sign_tool, "0", sign_config_path("ssb_ws53_ecc.cfg")], stdout=subprocess.DEVNULL)
     if ret1.returncode == 0:
         print("ssb_sign.bin generated successfully!!!")
         shutil.copy(os.path.join(out_put, "ws53-ssb/ssb_sign.bin"), boot_bin)
@@ -212,16 +218,16 @@ os.path.isfile(os.path.join(inter_dir, 'ssb.bin'))):
     shutil.copy(os.path.join(inter_dir, 'ssb.bin'), os.path.join(out_put, "ws53-ssb"))
     print("ssb_sign.bin generated successfully!!!")
     dd64c(os.path.join(out_put, "ws53-ssb/ssb.bin"))
-    ret_ssb = subprocess.run([sign_tool, "0", sign_config_path("ssb_ws53_ecc.cfg")], stdout=subprocess.DEVNULL)
+    ret_ssb = run_sign([*sign_tool, "0", sign_config_path("ssb_ws53_ecc.cfg")], stdout=subprocess.DEVNULL)
     shutil.copy(os.path.join(out_put, "ws53-ssb/ssb_sign.bin"), boot_bin)
     shutil.rmtree(os.path.join(out_put, "ws53-ssb"))
 
 # sign flash boot
 if os.path.isfile(os.path.join(out_put, "ws53-flashboot/flashboot.bin")):
     dd64c(os.path.join(out_put, "ws53-flashboot/flashboot.bin"))
-    ret_flash_bin_ecc = subprocess.run([sign_tool, "0", sign_config_path("flashboot_ws53_ecc.cfg")],
+    ret_flash_bin_ecc = run_sign([*sign_tool, "0", sign_config_path("flashboot_ws53_ecc.cfg")],
                                         stdout=subprocess.DEVNULL)
-    ret_flash_backup_bin_ecc = subprocess.run([sign_tool, "0", sign_config_path("flashboot_ws53_bak_ecc.cfg")],
+    ret_flash_backup_bin_ecc = run_sign([*sign_tool, "0", sign_config_path("flashboot_ws53_bak_ecc.cfg")],
                                                stdout=subprocess.DEVNULL)
     print(ret_flash_bin_ecc)
     print(ret_flash_backup_bin_ecc)
@@ -235,7 +241,7 @@ if os.path.isfile(os.path.join(out_put, "ws53-flashboot/flashboot.bin")):
 # sign ws53_flash_aging_test
 if os.path.isfile(os.path.join(out_put, "ws53-flash-aging-test/ws53_flash_aging_test.bin")):
     dd64c(os.path.join(out_put, "ws53-flash-aging-test/ws53_flash_aging_test.bin"))
-    ret1 = subprocess.run([sign_tool, "0", sign_config_path("flash_againe_test_ecc.cfg")],
+    ret1 = run_sign([*sign_tool, "0", sign_config_path("flash_againe_test_ecc.cfg")],
                            stdout=subprocess.DEVNULL)
     print("ws53_flash_aging_test_sign.bin generated successfully!!!")
 
@@ -245,7 +251,7 @@ if os.path.isfile(os.path.join(out_put, "ws53-loaderboot", "loaderboot.bin")):
                       os.path.join(out_put, "ws53-loaderboot", "loaderboot.28k.bin"), 1024 * 28)
     shutil.move(os.path.join(out_put, "ws53-loaderboot", "loaderboot.28k.bin"),
                 os.path.join(out_put, "ws53-loaderboot", "loaderboot.bin"))
-    ret1 = subprocess.run([sign_tool, "0", sign_config_path("loaderboot_ws53_ecc.cfg")],
+    ret1 = run_sign([*sign_tool, "0", sign_config_path("loaderboot_ws53_ecc.cfg")],
                            stdout=subprocess.DEVNULL)
 
     if ret1.returncode == 0:
@@ -271,7 +277,7 @@ if (not os.path.isfile(os.path.join(out_put, "ws53-loaderboot", 'loaderboot.bin'
                       os.path.join(out_put, "ws53-loaderboot", "loaderboot.28k.bin"), 1024 * 28)
     shutil.move(os.path.join(out_put, "ws53-loaderboot", "loaderboot.28k.bin"),
                 os.path.join(out_put, "ws53-loaderboot", "loaderboot.bin"))
-    ret1 = subprocess.run([sign_tool, "0", sign_config_path("loaderboot_ws53_ecc.cfg")],
+    ret1 = run_sign([*sign_tool, "0", sign_config_path("loaderboot_ws53_ecc.cfg")],
                            stdout=subprocess.DEVNULL)
     if ret1.returncode == 0:
         print("loaderboot_sign.bin generated successfully!!!")
@@ -293,7 +299,7 @@ not os.path.isfile(os.path.join(ccore_out, 'ws53_control_app', 'control_ws53.bin
     print("copy control_ws53.bin generate succed!!!")
     dd64c(os.path.join(ccore_out, "ws53_control_app", 'control_ws53.bin'))
     #    $sign_tool 0 ws53_control_ecc_app.cfg
-    ret1 = subprocess.run([sign_tool, "0", sign_config_path("ws53_control_ecc_app.cfg")],
+    ret1 = run_sign([*sign_tool, "0", sign_config_path("ws53_control_ecc_app.cfg")],
                            stdout=subprocess.DEVNULL)
     shutil.copy(os.path.join(ccore_out, "ws53_control_app", 'control_ws53_sign.bin'), boot_bin)
     shutil.rmtree(os.path.join(ccore_out, "ws53_control_app"))
@@ -304,7 +310,7 @@ application_mfg_bin = os.path.join(out_put, '../../../application/ws53/ws53_lite
 if (os.path.isfile(application_mfg_bin)):
     dd64c(application_mfg_bin)
     shutil.copy(application_mfg_bin, pktbin)
-    subprocess.run([sign_tool, "0", sign_config_path("liteos_mfg_bin_factory_ecc.cfg")],
+    run_sign([*sign_tool, "0", sign_config_path("liteos_mfg_bin_factory_ecc.cfg")],
                     stdout=subprocess.DEVNULL)
     print("liteos_mfg_bin_factory_ecc.bin generated successfully!!!")
 
@@ -317,7 +323,7 @@ def merge_and_sign(ccore_image_path, acore_image_path, merge_image_path):
     merge(ccore_image_path, acore_image_path, merge_image_path)
     dd64c(merge_image_path)
     shutil.copy(merge_image_path, pktbin)
-    subprocess.run([sign_tool, "0", sign_config_path(target + "_ecc.cfg")],
+    run_sign([*sign_tool, "0", sign_config_path(target + "_ecc.cfg")],
                     stdout=subprocess.DEVNULL)
 
 
